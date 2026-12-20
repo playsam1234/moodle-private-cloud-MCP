@@ -43,7 +43,7 @@ export function moodle(site, token, request = fetch) {
 const id = z.number().int().positive();
 const course = { courseId: id };
 export function createServer(call) {
-  const server = new McpServer({ name: "moodle-cloud", version: "2.0.0" });
+  const server = new McpServer({ name: "moodle-cloud", version: "2.1.0" });
   function tool(name, description, inputSchema, read) {
     server.registerTool(
       name,
@@ -73,7 +73,7 @@ export function createServer(call) {
   const user = async () => (await call("core_webservice_get_site_info")).userid;
   tool(
     "assignment_submission_link",
-    "取得個人作業繳交頁。只提供連結，請使用者自行開啟、驗證、選檔並確認；不可要求使用者在聊天提供配對碼。",
+    "取得個人作業繳交或重交連結。使用者在網頁驗證、選檔並送出後自動正式繳交。不可要求使用者在聊天提供配對碼。",
     { courseId: id, assignmentId: id },
     async ({ courseId, assignmentId }) => {
       const list = await call("mod_assign_get_assignments", {
@@ -91,7 +91,7 @@ export function createServer(call) {
           "&assignment=" +
           assignmentId,
         instructions:
-          "使用新的配對碼在網頁核對帳號與作業，選檔後由本人確認正式繳交。尚未上傳。",
+          "請在網頁用新配對碼核對作業，選檔並按「上傳並正式繳交」。系統會自動送評，重交會取代原檔。目前尚未上傳。",
       };
     },
   );

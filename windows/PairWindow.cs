@@ -13,7 +13,7 @@ using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Web.Script.Serialization;
 [assembly:AssemblyTitle("Moodle Private Cloud MCP")]
-[assembly:AssemblyVersion("2.0.0.0")]
+[assembly:AssemblyVersion("2.1.0.0")]
 
 sealed class PairWindow : Form {
     const string School="https://moodle2.ntust.edu.tw";
