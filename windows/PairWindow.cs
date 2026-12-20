@@ -13,9 +13,9 @@ using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Web.Script.Serialization;
 [assembly:AssemblyTitle("Moodle Private Cloud MCP")]
-[assembly:AssemblyVersion("2.2.0.0")]
+[assembly:AssemblyVersion("2.3.0.0")]
 
-sealed class PairWindow : Form {
+sealed partial class PairWindow : Form {
     const string School="https://moodle2.ntust.edu.tw";
     string Gateway;
     string owner;
@@ -27,7 +27,7 @@ sealed class PairWindow : Form {
     bool Setup(){
         if(busy)return false;
         using(var f=new Form{Text="個人服務設定",StartPosition=FormStartPosition.CenterParent,ClientSize=new Size(615,225),Font=Font,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
-            f.Controls.Add(new Label{Left=18,Top=15,Width=574,Height=58,Text="只貼上自己在 Google Cloud Shell 部署後顯示的完整 MCP 網址。\n請核對專案編號。配對後，這個服務會收到你的 Moodle Token。"});
+            f.Controls.Add(new Label{Left=18,Top=15,Width=574,Height=58,Text="只貼上自己部署後顯示的完整 MCP 網址。\n請核對專案編號。配對後，這個服務會收到你的 Moodle Token。"});
             var t=new TextBox{Left=18,Top=80,Width=574,Text=Gateway==null?"":Gateway+"/mcp",AccessibleName="個人 MCP 網址"};
             var ok=new Button{Left=375,Top=145,Width=96,Height=40,Text="儲存",DialogResult=DialogResult.OK};
             var cancel=new Button{Left=485,Top=145,Width=105,Height=40,Text="取消",DialogResult=DialogResult.Cancel};
@@ -101,7 +101,7 @@ sealed class PairWindow : Form {
         TextAt("Moodle Private Cloud MCP",26,18,425,40,18,true);
         ActionAt("工具與授權",454,20,120,delegate{MessageBox.Show(ResourceText("license"),"moodle-mcp 0.3.1  |  Windows x64");});
         try{if(File.Exists(Settings))Gateway=Origin(File.ReadAllText(Settings));}catch{}
-        ActionAt("部署到 Cloud Shell",28,56,215,delegate{Deploy();});
+        ActionAt("雲端管理與自動部署",28,56,215,delegate{ManageCloud();},true);
         ActionAt("設定網址",253,56,140,delegate{Setup();});
         ActionAt("複製數字 ID",403,56,171,delegate{Copy(owner,"Moodle 數字 ID");});
         TextAt("01    確認自己的 Moodle 帳號",28,103,546,30,13,true).ForeColor=Teal;
@@ -185,7 +185,7 @@ sealed class PairWindow : Form {
             string name=Field(account,"username");
             if(String.IsNullOrEmpty(name)||name=="guest"||!account.ContainsKey("userid")||Convert.ToInt64(account["userid"])<=0||(Field(account,"siteurl")??"").TrimEnd('/')!=School)throw new InvalidDataException();
             owner=Convert.ToInt64(account["userid"]).ToString(System.Globalization.CultureInfo.InvariantCulture);identity.Text="Moodle ID  "+owner+"   |   "+name;token=t;
-            status.Text=Gateway==null?"首次使用請按「部署到 Cloud Shell」，已有服務請按「設定網址」。":"請核對帳號及網址 "+Gateway;
+            status.Text=Gateway==null?"首次使用請按「雲端管理與自動部署」，已有服務請按「設定網址」。":"請核對帳號及網址 "+Gateway;
         }catch{status.Text="無法確認台科大登入。請檢查網路、登入視窗或重新登入。";}
         finally{if(token==null)identity.Text="尚未登入";SetBusy(false);}
     }
@@ -225,6 +225,7 @@ sealed class PairWindow : Form {
         ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
         Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
         if(args.Length==1&&args[0]=="--self-test"){
+            if(Resource("cloud")==null||!ResourceText("cloud").Contains("VERSION = '2.3.0'")||!ProjectValid("moodle-demo-123")||ProjectValid("bad;id")||SdkHash.Length!=64)return 6;
             using(var sha=SHA256.Create())using(var stream=Resource("login")){
                 if(BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","")!=Digest||!ResourceText("license").Contains("Copyright"))return 1;
             }
