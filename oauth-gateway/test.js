@@ -18,7 +18,7 @@ const server = gateway(
     get: (k) => db.get(k),
     remove: (k) => db.delete(k),
   },
-  (_, res) => res.json({ subject: res.locals.account.id }),
+  (_, res) => res.json({ subject: res.locals.account.id, write: res.locals.account.write }),
   async (token) =>
     token === "a".repeat(32) ? 101 : token === "b".repeat(32) ? 202 : null,
   "101",
@@ -111,6 +111,7 @@ test("OAuth with PKCE", async (t) => {
       assert.equal(pair.persistent, who === "a");
       unlink = pair.unlink;
       const input = { nonce, key: pair.pair };
+      if (method === "client_secret_post") input.write = "yes";
       assert.equal(
         (await post(path, input, { ...h, cookie: second })).status,
         403,
@@ -188,6 +189,8 @@ test("OAuth with PKCE", async (t) => {
     ),
   );
   assert.deepEqual(ids, [101, 101, 101, 101]);
+  assert.equal((await (await query(accounts[0])).json()).write, false);
+  assert.equal((await (await query(accounts[1])).json()).write, true);
   assert.ok(!JSON.stringify([...db.values()]).includes("a".repeat(32)));
   const [a, b] = accounts;
   assert.equal((await json("/unlink", { unlink: a.unlink })).status, 204);

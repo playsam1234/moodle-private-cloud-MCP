@@ -5,6 +5,11 @@ const { randomBytes, createHmac, timingSafeEqual } = require("node:crypto");
 const { storage, backend } = require("./storage");
 const grants = ["authorization_code", "refresh_token"];
 const scope = "moodle.read";
+const writeScope = "moodle.submit";
+const supported = [scope, writeScope];
+const scopesFor = binding => binding.write ? supported : [scope];
+const validScope = value => !value || (typeof value === "string" &&
+  value.split(" ").every(item => supported.includes(item)));
 const callbacks = [
   "https://chatgpt.com/connector_platform_oauth_redirect",
   "https://claude.ai/api/mcp/auth_callback",
@@ -74,7 +79,7 @@ function gateway(
       return {
         user: { id: b.id, grant, rotation: b.generation },
         client: client(b.clientId),
-        scope: [scope],
+        scope: scopesFor(b),
         handle: value,
       };
     }
@@ -142,7 +147,7 @@ function gateway(
         const base = {
           client: c,
           resource,
-          scope: [scope],
+          scope: scopesFor(binding),
           user: { id, grant },
         };
         if (permanent(id)) {
@@ -155,6 +160,7 @@ function gateway(
             {
               id,
               token: binding.token,
+              write: binding.write === true,
               resource,
               clientId: c.id,
               until: null,
@@ -206,7 +212,7 @@ function gateway(
       res.json({
         resource,
         authorization_servers: [issuer],
-        scopes_supported: [scope],
+        scopes_supported: supported,
         bearer_methods_supported: ["header"],
       }),
   );
@@ -222,7 +228,7 @@ function gateway(
       authorization_response_iss_parameter_supported: true,
       response_types_supported: ["code"],
       grant_types_supported: grants,
-      scopes_supported: [scope],
+      scopes_supported: supported,
       token_endpoint_auth_methods_supported: methods,
       code_challenge_methods_supported: ["S256"],
     }),
@@ -254,7 +260,7 @@ function gateway(
       token_endpoint_auth_method: method,
       grant_types: grants,
       response_types: ["code"],
-      scope,
+      scope: supported.join(" "),
       ...(method === "none"
         ? {}
         : {
@@ -277,7 +283,7 @@ function gateway(
       q.code_challenge_method === "S256" &&
       typeof q.code_challenge === "string" &&
       /^[A-Za-z0-9_-]{43}$/.test(q.code_challenge) &&
-      (!q.scope || q.scope === scope) &&
+      validScope(q.scope) &&
       (q.resource === undefined || q.resource === resource) &&
       typeof q.state === "string" &&
       q.state.length > 0 &&
@@ -335,12 +341,15 @@ function gateway(
     res.type("html")
       .send(`<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
       <title>Moodle 授權</title><style>body{background:#f3f7fa;color:#163452;font:17px/1.7 system-ui;margin:8vh auto;max-width:28em;padding:1em}main{background:white;padding:2em;border-radius:18px}input,button{width:100%;box-sizing:border-box;padding:1em;border:1px solid #afbcc7;border-radius:8px;margin:.6em 0}button{background:#17598a;color:white;font-size:1em}small{color:#486280}</style>
-      <main><small>臺科大 Moodle · 個人連線</small><h1>授權 ${name} 唯讀存取</h1>
+      <main><small>臺科大 Moodle · 個人連線</small><h1>授權 ${name} 存取 Moodle</h1>
       <p>允許讀取你在臺科大的課程、作業、成績和討論內容。僅開放個人專案擁有者。授權持續有效，直到撤銷或校方憑證失效。</p>
       <p>僅在你剛從自己的 ${name} 帳戶發起連線時繼續。若收到他人傳來的連結，請關閉此頁。</p>
       <form method="post"><input type="hidden" name="nonce" value="${nonce}">
       <label>個人配對碼<input type="password" name="key" required autocomplete="off"></label>
       <small>在自己的電腦啟動新版 MoodleCloudMCP.exe，以台科大帳號登入後取得 5 分鐘有效的一次性配對碼。每個平台需重新配對。請勿輸入學校密碼或 Moodle Token。</small>
+      ${!req.query.scope || req.query.scope.split(" ").includes(writeScope) ?
+        '<label><input style="width:auto" type="checkbox" name="write" value="yes">允許 AI 上傳、正式繳交及覆蓋個人與團體作業。此權限持續至解除連線，可能影響全組成員。</label>' :
+        '<p>此連線只要求讀取權限。</p>'}
       <button>同意並返回 ${name}</button></form></main></html>`);
   });
   app.post("/authorize", form, async (req, res) => {
@@ -376,8 +385,9 @@ function gateway(
         .status(403)
         .send("配對碼無效、已使用或已過期。請重新取得個人配對碼。");
     const { id, grant, token } = pairing;
+    const write = req.body.write === "yes" && (!q.scope || q.scope.split(" ").includes(writeScope));
     await db.put(grant, {
-      id,
+      id, write,
       token,
       clientId: q.client_id,
       until: Date.now() + 30 * 86400000,
@@ -390,7 +400,7 @@ function gateway(
       until: Date.now() + 120000,
       client: client(q.client_id),
       redirectUri: q.redirect_uri,
-      scope: [scope],
+      scope: scopesFor({ write }),
       codeChallenge: q.code_challenge,
       codeChallengeMethod: "S256",
     });
@@ -425,7 +435,7 @@ function gateway(
       !b ||
       !grants.includes(b.grant_type) ||
       (b.resource !== undefined && b.resource !== resource) ||
-      (b.scope && b.scope !== scope) ||
+      !validScope(b.scope) ||
       Object.values(b).some((v) => typeof v !== "string")
     )
       return bad(res);
@@ -468,16 +478,18 @@ function gateway(
           'Bearer resource_metadata="' +
             metadata +
             '", scope="' +
-            scope +
+            supported.join(" ") +
             '"' +
             (token ? ', error="invalid_token"' : ""),
         );
         return res.sendStatus(401);
       }
-      res.locals.account = binding;
+      res.locals.account = { ...binding, write: binding.write === true && session.scope?.includes(writeScope) };
+      res.locals.grant = session.user.grant;
       next();
     },
-    express.json({ limit: "1mb" }),
+    express.json({ limit: "16mb" }),
+    require("./direct").direct(db),
     proxy,
   );
   app.use((err, req, res, next) => {

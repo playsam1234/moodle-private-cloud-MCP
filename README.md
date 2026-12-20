@@ -1,6 +1,6 @@
 # Moodle Private Cloud MCP
 
-在自己的 Google Cloud 專案部署台科大 Moodle MCP。每個專案只接受一個指定的 Moodle 帳號，可分別連接 ChatGPT 和 Claude。43 個工具涵蓋課程、作業、成績、公告、教材和學習規劃。[完整功能對照](FEATURES.md)
+在自己的 Google Cloud 專案部署台科大 Moodle MCP。每個專案只接受一個指定的 Moodle 帳號，可分別連接 ChatGPT 和 Claude。45 個工具涵蓋課程、作業、成績、公告、教材和學習規劃。[完整功能對照](FEATURES.md)
 
 **[下載 Windows x64 配對工具](https://github.com/playsam1234/moodle-private-cloud-MCP/releases/latest/download/MoodleCloudMCP.exe)** · [部署檔](https://github.com/playsam1234/moodle-private-cloud-MCP/releases/latest/download/MoodleDeploy.sh) · [SHA-256](https://github.com/playsam1234/moodle-private-cloud-MCP/releases/latest/download/SHA256SUMS.txt)
 
@@ -51,7 +51,15 @@ Moodle 數字 ID 也可從登入後的本人 Moodle 個人資料頁確認，查�
 - 首次啟用 API 或 IAM 設定可能需要時間。部分完成的部署仍會留下資源，請在原專案重跑或檢查帳務。若校方撤銷 Token，請在 EXE 重新登入及配對。
 - 解除碼只撤銷單一平台授權。要完全停止，請撤銷 Moodle 憑證、移除平台連線，並在自己的 Cloud Console 檢查 Cloud Run、映像、儲存桶、密鑰和服務帳戶。若只為此工具建立獨立專案，確認沒有其他需要的資料後可由本人關閉該專案。
 
-## 個人作業繳交與重交
+## v2.2.0 直接繳交個人及團體作業
+
+每個平台第一次使用時重新授權一次，勾選「允許 AI 上傳、正式繳交及覆蓋個人與團體作業」。既有唯讀授權不會自動升級。若沒有勾選框，請重新整理連接器並確認它要求 `moodle.submit`。之後沿用長期授權。這項授權允許平台直接寫入 Moodle，請只授權你信任的帳號。
+
+在對話附上要交的完整檔案，指定課程、作業，明確要求正式繳交。若要重交，請說明同意取代哪些舊檔。AI 先查 `submission_status`，團體作業要用 `lastattempt.submissiongroup` 的數字 ID。接著以 `upload_assignment_files` 上傳到同一暫存區，再以 `submit_assignment` 送出並核對。兩步可在同一次指令完成，平台仍可能要求批准。票證綁定連線，限 15 分鐘內使用一次。重交會整批取代原附件。若顯示 `waiting_for_teammates`，仍需其他組員自行確認。
+
+支援有檔名、可直接下載且有 Content-Length 的平台 HTTPS 附件（oaiusercontent.com 及其子網域、files.openai.com、files.anthropic.com），或由客戶端直接傳入 inlineFiles 陣列，每項含 file_name 和 base64。內嵌請求含編碼合計上限 16 MiB。平台須能傳送實際檔案，僅提供檔名、本機路徑或 Google Drive 分享連結無法上傳。校方檔案數、大小、可編輯狀態及逾時限制仍適用。本人聲明、限時作業及已有線上文字的作業請到 Moodle 操作。
+
+## 備用網頁模式（單檔個人作業）
 
 在 ChatGPT 或 Claude 取得 `assignment_submission_link` 連結。開啟網頁後，在 MoodleCloudMCP.exe 取得新配對碼，只貼到驗證頁。核對帳號、作業和原檔後，選一個檔案並按「上傳並正式繳交」。若 Moodle 需要先存草稿，系統會自動送評並核對正式繳交狀態。若中斷或結果不明，先到 Moodle 核對再決定是否重送。
 
@@ -65,4 +73,4 @@ Moodle 數字 ID 也可從登入後的本人 Moodle 個人資料頁確認，查�
 - [授權與資料邊界](oauth-gateway/README.md)。登入助手會在 Windows 的 %APPDATA%\moodle-mcp\credentials.json 儲存 Moodle Token，可能取代舊登入。配對工具另外在 %LOCALAPPDATA%\MoodlePrivateCloudMCP\origin.txt 保存服務網址。
 - 建置套件使用 Python 3.10 以上執行 `python deploy/package.py`。Windows 使用 .NET Framework 4.8 及 PowerShell 執行 `.\windows\build.ps1 -HelperDir <登入工具資料夾>`。該資料夾需包含 [moodle-mcp 0.3.1](https://github.com/G36maid/moodle-mcp/releases) 的 x86_64-pc-windows-msvc 執行檔及原 LICENSE。建置會比對執行檔雜湊，EXE 的「工具與授權」可查閱原授權。
 - Node.js 24 下分別在 service 和 oauth-gateway 執行 `npm ci --ignore-scripts`、`npm test`。執行 `bash deploy/smoke.sh` 可在 Linux 模擬安裝和更新。Windows 以 `MoodleCloudMCP.exe --self-test` 測試內嵌資源及網址格式。
-- 本次發布完成離線模擬與服務測試，尚未在新的計費專案完成實際部署。每次部署最後會檢查 OAuth、私有後端與 43 個工具，登入後再核對個人課程。
+- 本次發布完成離線模擬與服務測試，尚未在新的計費專案完成實際部署。每次部署最後會檢查 OAuth、私有後端與 45 個工具，登入後再核對個人課程。

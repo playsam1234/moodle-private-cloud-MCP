@@ -46,7 +46,7 @@ function client(token, request) {
   const status = async (id) =>
     (await call("mod_assign_get_submission_status", { assignid: id }))
       .lastattempt;
-  async function inspect({ id, course, assignment }) {
+  async function inspect({ id, course, assignment, groupId = 0, direct = false }) {
     const info = await call("core_webservice_get_site_info");
     check(
       info.userid === id &&
@@ -66,7 +66,7 @@ function client(token, request) {
     check(
       a &&
         a.course === course &&
-        no(a.teamsubmission) &&
+        (groupId ? yes(a.teamsubmission) : no(a.teamsubmission)) &&
         no(a.nosubmissions) &&
         no(a.requiresubmissionstatement) &&
         no(a.timelimit) &&
@@ -90,22 +90,25 @@ function client(token, request) {
         yes(l.submissionsenabled) &&
         no(l.locked),
     );
-    const previous = l.submission;
+    if (groupId) check(direct && valid(groupId) && l.submissiongroup === groupId);
+    const previous = groupId ? l.teamsubmission : l.submission;
     const files = [];
     if (previous) {
-      check(previous.userid === id && previous.assignment === assignment &&
+      check((groupId ? previous.groupid === groupId : previous.userid === id) && previous.assignment === assignment &&
         ["new", "draft", "submitted", "reopened"].includes(previous.status));
       for (const plugin of previous.plugins || []) {
         check(!plugin.editorfields?.some(field => field.text));
         for (const area of plugin.fileareas || []) {
           for (const f of area.files || []) {
-            check(plugin.type === "file" && files.length === 0);
+            check(plugin.type === "file" && (direct || files.length === 0));
             files.push([f.filename, f.filesize, f.timemodified]);
           }
         }
       }
     }
     return {
+      maxFiles: Number(config.maxfilesubmissions),
+      groupId, allMembers: yes(a.requireallteammemberssubmit),
       previous: [previous?.id, previous?.attemptnumber, previous?.status, previous?.timemodified, files],
       replacing: files[0]?.[0],
       username: info.username,
@@ -119,15 +122,12 @@ function client(token, request) {
       types: config.filetypeslist || "",
     };
   }
-  async function submit(row, file) {
-    const { assignment, id, details } = row;
-    const verify = async () =>
-      check(JSON.stringify(await inspect(row)) === JSON.stringify(details));
-    await verify();
+  async function upload(file, item = 0) {
     // Moodle expects one multipart file. Stream the encrypted staging parts in order.
     const boundary = randomBytes(24).toString("hex");
     const head = Buffer.from("--" + boundary +
       '\r\nContent-Disposition: form-data; name="token"\r\n\r\n' + token +
+      (item ? '\r\n--' + boundary + '\r\nContent-Disposition: form-data; name="itemid"\r\n\r\n' + item : '') +
       "\r\n--" + boundary +
       '\r\nContent-Disposition: form-data; name="file_1"; filename="' + file.name +
       '"\r\nContent-Type: application/octet-stream\r\n\r\n');
@@ -153,17 +153,30 @@ function client(token, request) {
         f.filename === file.name &&
         Number(f.filesize) === file.size,
     );
-    await verify();
+    check(!item || Number(f.itemid) === item);
+    return Number(f.itemid);
+  }
+  async function verify(row) {
+    check(JSON.stringify(await inspect(row)) === JSON.stringify(row.details));
+  }
+  async function submit(row, file) {
+    await verify(row);
+    const item = await upload(file);
+    return finish(row, item, [file]);
+  }
+  async function finish(row, item, manifest) {
+    const { assignment, id, details, groupId } = row;
+    await verify(row);
     const saved = await call("mod_assign_save_submission", {
       assignmentid: assignment,
-      "plugindata[files_filemanager]": f.itemid,
+      "plugindata[files_filemanager]": item,
     });
     check(Array.isArray(saved) && !saved.length);
     async function confirmState(expected) {
       const l = await status(assignment),
-        s = l.submission;
+        s = groupId ? l.teamsubmission : l.submission;
       check(
-        s?.userid === id &&
+        (groupId ? l.submissiongroup === groupId && s?.groupid === groupId : s?.userid === id) &&
           s.assignment === assignment &&
           expected.includes(s.status),
       );
@@ -171,15 +184,14 @@ function client(token, request) {
         .filter((p) => p.type === "file")
         .flatMap((p) => p.fileareas.flatMap((a) => a.files));
       check(
-        files.length === 1 &&
-          files[0].filename === file.name &&
-          Number(files[0].filesize) === file.size,
+        files.length === manifest.length &&
+          manifest.every(file => files.some(f => f.filename === file.name && Number(f.filesize) === file.size)),
       );
       return l;
     }
     if (details.drafts) {
       const draft = await confirmState(["draft", "submitted"]);
-      if (draft.submission.status === "submitted") return;
+      if ((groupId ? draft.teamsubmission : draft.submission).status === "submitted") return "submitted";
       check(yes(draft.cansubmit) && no(draft.locked));
       const sent = await call("mod_assign_submit_for_grading", {
         assignmentid: assignment,
@@ -187,9 +199,16 @@ function client(token, request) {
       });
       check(Array.isArray(sent) && !sent.length);
     }
-    await confirmState(["submitted"]);
+    const pending = groupId && details.allMembers && details.drafts;
+    const last = await confirmState(pending ? ["submitted", "draft"] : ["submitted"]);
+    if (pending && last.teamsubmission.status === "draft") {
+      const remaining = last.submissiongroupmemberswhoneedtosubmit;
+      check(remaining?.length && !remaining.includes(id));
+      return "waiting_for_teammates";
+    }
+    return "submitted";
   }
-  return { inspect, submit };
+  return { inspect, submit, upload, finish };
 }
 function browserUpload(ticket, chunkSize) {
   const button = document.querySelector("button");
@@ -365,4 +384,4 @@ function mount(app, issuer, db, request = fetch) {
     },
   );
 }
-module.exports = { mount };
+module.exports = { mount, client };

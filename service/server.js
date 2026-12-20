@@ -43,7 +43,7 @@ export function moodle(site, token, request = fetch) {
 const id = z.number().int().positive();
 const course = { courseId: id };
 export function createServer(call) {
-  const server = new McpServer({ name: "moodle-cloud", version: "2.1.0" });
+  const server = new McpServer({ name: "moodle-cloud", version: "2.2.0" });
   function tool(name, description, inputSchema, read) {
     server.registerTool(
       name,
@@ -69,6 +69,33 @@ export function createServer(call) {
         }
       },
     );
+  }
+  // The authenticated gateway handles these calls before forwarding read operations.
+  // Local stdio and direct backend access cannot bypass the grant check.
+  const target = {
+    courseId: id, assignmentId: id,
+    groupId: id.optional().describe("團體作業必填 submission_status 的 lastattempt.submissiongroup，個人作業省略"),
+  };
+  for (const [name, config] of Object.entries({
+    upload_assignment_files: {
+      description: "僅依使用者要求上傳作業附件至 Moodle 暫存區。一次提供完整檔案清單，成功後用 ticket 呼叫 submit_assignment。勿猜測內容或把暫存當作已繳交。",
+      _meta: { "openai/fileParams": ["files"] },
+      inputSchema: { ...target,
+        files: z.array(z.object({ download_url: z.string(), file_id: z.string(),
+          mime_type: z.string().optional(), file_name: z.string().optional() }).strict()).optional(),
+        inlineFiles: z.array(z.object({ file_name: z.string(), base64: z.string() })).optional()
+          .describe("支援傳送原始檔案的客戶端可提供完整 Base64，請勿自行編造"),
+      },
+    },
+    submit_assignment: {
+      description: "只在使用者明確指定作業及檔案並要求正式繳交時執行。重交會取代所有原檔，團體作業影響全組。waiting_for_teammates 表示尚待其他組員送出。結果不明請查 submission_status，不要重試。",
+      inputSchema: { ...target, ticket: z.string(), confirm: z.literal(true),
+        replaceExisting: z.boolean().optional().describe("使用者同意覆蓋原檔才可為 true") },
+    },
+  })) {
+    server.registerTool(name, { ...config, annotations: { readOnlyHint: false,
+      destructiveHint: name === "submit_assignment", idempotentHint: false, openWorldHint: true } },
+      async () => ({ isError: true, content: [{ type: "text", text: "請使用已授權繳交的個人 OAuth 入口。" }] }));
   }
   const user = async () => (await call("core_webservice_get_site_info")).userid;
   tool(

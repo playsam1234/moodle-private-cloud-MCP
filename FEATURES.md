@@ -2,7 +2,7 @@
 
 對照 [loyaniu/moodle-mcp 的工具定義](https://github.com/loyaniu/moodle-mcp/blob/1b5c3b21beccf5383ec8c9d806584f2f6c9b37a5/src/moodle_mcp/server.py)。該提交沒有明確的授權檔。本專案以 JavaScript 獨立實作，沒有引入對方的 Python 程式或依賴。
 
-原有 16 個工具全部保留。對方的 31 個工具中，4 個沿用原功能，3 個擴充跨課查詢，24 個補上新能力。新版本共 43 個工具。工具參數沿用 Cloud MCP 的 courseId、assignmentId、moduleId 等命名，並非相容所有舊呼叫格式。
+原有 16 個工具全部保留。對方的 31 個工具中，4 個沿用原功能，3 個擴充跨課查詢，24 個補上新能力。新版本共 45 個工具。工具參數沿用 Cloud MCP 的 courseId、assignmentId、moduleId 等命名，並非相容所有舊呼叫格式。
 
 | 參考工具 | 本專案工具 | 狀態 | 使用範圍 |
 | --- | --- | --- | --- |
@@ -48,3 +48,8 @@
 ## 部署與測試
 
 在自己的專案重跑 deploy.sh 更新兩個服務。請使用本專案的新版配對工具。下載與加選網頁使用新配對身分，AI 連線本身不能憑既有讀取權杖直接加選。連結從部署時設定的 ISSUER 產生，不會指向原共用專案。分別在兩個服務目錄執行 npm test。
+
+## v2.2.0 作業寫入工具
+
+- `upload_assignment_files` 將個人或團體作業多個附件上傳至 Moodle 暫存區。
+- `submit_assignment` 核對原有狀態、正式繳交或重交並回報結果。兩項工具皆須授予 `moodle.submit`。
