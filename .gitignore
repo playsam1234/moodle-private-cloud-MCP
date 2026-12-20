@@ -1,0 +1,10 @@
+node_modules/
+.env*
+*.pem
+*.key
+credentials.json
+*.log
+
+dist/
+*.exe
+*.tgz

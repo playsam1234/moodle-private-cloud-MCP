@@ -1,0 +1,252 @@
+import express from "express";
+import { pathToFileURL } from "node:url";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { z } from "zod";
+import { personalGateway, registerStudy } from "./study.js";
+
+export function moodle(site, token, request = fetch) {
+  const url = new URL(site);
+  if (
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    !token
+  )
+    throw Error("Check MOODLE_URL and MOODLE_TOKEN");
+  url.pathname =
+    url.pathname.replace(/\/$/, "") + "/webservice/rest/server.php";
+  return async (name, params = {}) => {
+    const body = new URLSearchParams({
+      wsfunction: name,
+      moodlewsrestformat: "json",
+      wstoken: token,
+      ...params,
+    });
+    const response = await request(url, {
+      method: "POST",
+      body,
+      redirect: "error",
+      signal: AbortSignal.timeout(45000),
+    });
+    if (!response.ok) throw Error("Service unavailable");
+    const data = await response.json();
+    if (data?.exception || data?.errorcode)
+      throw Error("Moodle rejected request");
+    return JSON.parse(JSON.stringify(data).replaceAll(token, "[redacted]"));
+  };
+}
+
+const id = z.number().int().positive();
+const course = { courseId: id };
+export function createServer(call) {
+  const server = new McpServer({ name: "moodle-cloud", version: "2.0.0" });
+  function tool(name, description, inputSchema, read) {
+    server.registerTool(
+      name,
+      {
+        description,
+        inputSchema,
+        annotations: { readOnlyHint: true, destructiveHint: false },
+      },
+      async (args) => {
+        try {
+          const data = await read(args);
+          return { content: [{ type: "text", text: JSON.stringify(data) }] };
+        } catch {
+          return {
+            isError: true,
+            content: [
+              {
+                type: "text",
+                text: "查詢失敗，請確認 Moodle 服務權限及輸入的編號。",
+              },
+            ],
+          };
+        }
+      },
+    );
+  }
+  const user = async () => (await call("core_webservice_get_site_info")).userid;
+  tool(
+    "assignment_submission_link",
+    "取得個人作業繳交頁。只提供連結，請使用者自行開啟、驗證、選檔並確認；不可要求使用者在聊天提供配對碼。",
+    { courseId: id, assignmentId: id },
+    async ({ courseId, assignmentId }) => {
+      const list = await call("mod_assign_get_assignments", {
+        "courseids[0]": courseId,
+      });
+      const a = list.courses
+        .find((c) => c.id === courseId)
+        ?.assignments.find((x) => x.id === assignmentId);
+      if (!a) throw Error("Assignment unavailable");
+      return {
+        assignment: a.name,
+        url:
+          personalGateway() + "/submit?course=" +
+          courseId +
+          "&assignment=" +
+          assignmentId,
+        instructions:
+          "使用新的配對碼在網頁核對帳號與作業，選檔後由本人確認正式繳交。尚未上傳。",
+      };
+    },
+  );
+  tool("list_courses", "查詢已選課程", {}, async () => {
+    const rows = await call("core_enrol_get_users_courses", {
+      userid: await user(),
+    });
+    const courses = rows.map(({ id, fullname, shortname }) => ({
+      id,
+      fullname,
+      shortname,
+    }));
+    return { count: courses.length, courses };
+  });
+  tool("course_sections", "查詢課程單元和教材", course, ({ courseId }) =>
+    call("core_course_get_contents", { courseid: courseId }),
+  );
+  tool("course_progress", "查看課程完成狀態", course, async ({ courseId }) =>
+    call("core_completion_get_course_completion_status", {
+      courseid: courseId,
+      userid: await user(),
+    }),
+  );
+  tool(
+    "activity_progress",
+    "查看各活動的完成狀態",
+    course,
+    async ({ courseId }) =>
+      call("core_completion_get_activities_completion_status", {
+        courseid: courseId,
+        userid: await user(),
+      }),
+  );
+  tool("course_grades", "查詢個人課程成績", course, async ({ courseId }) =>
+    call("gradereport_user_get_grade_items", {
+      courseid: courseId,
+      userid: await user(),
+    }),
+  );
+  for (const [name, label, fn] of [
+    ["assignments", "作業與期限", "mod_assign_get_assignments"],
+    ["forums", "討論區", "mod_forum_get_forums_by_courses"],
+    ["quizzes", "測驗", "mod_quiz_get_quizzes_by_courses"],
+    ["resources", "檔案資源", "mod_resource_get_resources_by_courses"],
+    ["links", "外部連結", "mod_url_get_urls_by_courses"],
+    ["pages", "網頁教材", "mod_page_get_pages_by_courses"],
+  ])
+    tool(name, "列出課程的" + label, course, ({ courseId }) =>
+      call(fn, { "courseids[0]": courseId }),
+    );
+  tool(
+    "submission_status",
+    "查詢作業繳交狀態",
+    { assignmentId: id },
+    ({ assignmentId }) =>
+      call("mod_assign_get_submission_status", { assignid: assignmentId }),
+  );
+  tool("discussions", "列出討論區主題與公告", { forumId: id }, ({ forumId }) =>
+    call("mod_forum_get_forum_discussions", { forumid: forumId }),
+  );
+  tool(
+    "discussion_posts",
+    "讀取討論串",
+    { discussionId: id },
+    ({ discussionId }) =>
+      call("mod_forum_get_discussion_posts", { discussionid: discussionId }),
+  );
+  tool("upcoming", "查詢近期行事曆事件", {}, () =>
+    call("core_calendar_get_calendar_upcoming_view"),
+  );
+  registerStudy(tool, call);
+  return server;
+}
+
+// Cloud Run IAM authenticates the gateway. Never use a process-wide
+// Moodle account in cloud mode, even if an old secret is still mounted.
+export function personal(req, request = fetch) {
+  const token = req.get("x-moodle-credential");
+  const subject = req.get("x-moodle-subject");
+  if (
+    !token ||
+    !/^[a-zA-Z0-9]{32}$/.test(token) ||
+    !subject ||
+    !/^[1-9][0-9]*$/.test(subject)
+  )
+    return null;
+  const call = moodle("https://moodle2.ntust.edu.tw", token, request);
+  let identity;
+  let enrolled;
+  return async (name, args = {}) => {
+    identity ??= call("core_webservice_get_site_info");
+    const info = await identity;
+    if (String(info.userid) !== subject) throw Error("Subject mismatch");
+    if (name === "core_webservice_get_site_info") return info;
+    if (args.userid !== undefined && args.userid !== info.userid)
+      throw Error("Subject mismatch");
+    if (name === "core_enrol_get_course_enrolment_methods")
+      return call(name, args);
+    const courseIds = Object.entries(args)
+      .filter(([k]) => k === "courseid" || /^courseids\[\d+\]$/.test(k))
+      .map(([, v]) => v);
+    if (courseIds.length) {
+      enrolled ??= call("core_enrol_get_users_courses", {
+        userid: info.userid,
+      });
+      const allowed = new Set((await enrolled).map((c) => c.id));
+      if (courseIds.some((id) => !allowed.has(id))) throw Error("Not enrolled");
+    }
+    return call(name, args);
+  };
+}
+
+export function app(call, hostname) {
+  const api = express();
+  api.all(
+    "/mcp",
+    (req, res, next) => {
+      if (
+        req.hostname !== hostname ||
+        (req.headers.origin && req.headers.origin !== "https://" + hostname)
+      )
+        return res.sendStatus(403);
+      if (req.method !== "POST")
+        return res.set("Allow", "POST").sendStatus(405);
+      next();
+    },
+    express.json({ limit: "1mb" }),
+    async (req, res) => {
+      const account = call ?? personal(req);
+      if (!account) return res.sendStatus(401);
+      res.set("Cache-Control", "private, no-store");
+      const server = createServer(account);
+      const transport = new StreamableHTTPServerTransport({
+        sessionIdGenerator: undefined,
+        enableJsonResponse: true,
+      });
+      res.on("close", () => server.close());
+      await server.connect(transport);
+      await transport.handleRequest(req, res, req.body);
+    },
+  );
+  return api;
+}
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  const { MOODLE_URL, MOODLE_TOKEN, MCP_CLOUD_HOST, PORT } = process.env;
+  const call = MCP_CLOUD_HOST ? null : moodle(MOODLE_URL, MOODLE_TOKEN);
+  if (MCP_CLOUD_HOST) personalGateway();
+  if (process.argv.includes("--stdio"))
+    await createServer(call).connect(new StdioServerTransport());
+  else
+    app(call, MCP_CLOUD_HOST || "127.0.0.1").listen(
+      Number(PORT || 8080),
+      MCP_CLOUD_HOST ? "0.0.0.0" : "127.0.0.1",
+    );
+}

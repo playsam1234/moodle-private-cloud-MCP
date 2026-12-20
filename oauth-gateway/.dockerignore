@@ -1,0 +1,10 @@
+*
+!package*.json
+!index.js
+!storage.js
+
+!accounts.js
+
+!submission.js
+!learning.js
+!save.js
