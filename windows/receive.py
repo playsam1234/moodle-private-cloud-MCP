@@ -41,7 +41,22 @@ def receive(info, root):
 
 if __name__=="__main__":
     try:
-        print(receive(json.load(sys.stdin),Path.cwd()/"MoodleDownloads"))
+        payload=json.load(sys.stdin)
+        root=Path.cwd()/"MoodleDownloads"
+        if "files" not in payload:
+            print(receive(payload,root))
+        else:
+            failed=len(payload.get("errors",[]))
+            for item in payload["files"]:
+                try:
+                    print(receive(item,root))
+                except FileExistsError:
+                    print("Already exists:",item["filename"])
+                except Exception:
+                    failed+=1
+            print("Next offset:",payload.get("nextOffset"))
+            if failed:
+                sys.exit(f"{failed} file(s) unavailable or invalid.")
     except FileExistsError:
         sys.exit("File already exists, nothing overwritten.")
     except Exception:

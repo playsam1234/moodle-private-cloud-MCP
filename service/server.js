@@ -46,7 +46,7 @@ export function moodle(site, token, request = fetch) {
 const id = z.number().int().positive();
 const course = { courseId: id };
 export function createServer(call, localDir) {
-  const server = new McpServer({ name: "moodle-cloud", version: "2.4.0" });
+  const server = new McpServer({ name: "moodle-cloud", version: "2.4.1" });
   function tool(name, description, inputSchema, read) {
     server.registerTool(
       name,

@@ -107,6 +107,7 @@ function fixture() {
         throw Error(name);
     }
   };
+  call.file=async()=>Buffer.from("%PDF-test");
   registerStudy((name, desc, schema, fn) => {
     tools[name] = fn;
   }, call);
@@ -130,7 +131,7 @@ test("all 27 new tools, links do not expose tokens or enrol users", async () => 
   assert(!calls.includes("enrol_self_enrol_user"));
   assert(
     (
-      await tools.download_course_file({ courseId: 2, moduleId: 5 })
+      await tools.download_course_file({ courseId: 2, moduleId: 5, delivery:"web" })
     ).url.includes("notes.pdf"),
   );
   assert(
@@ -195,4 +196,17 @@ test("authenticated file transfer, local save and origin checks",async()=>{
     assert.equal(await readFile(join(dir,"2","test.txt"),"utf8"),data);
     assert.equal((await saveMaterials(call,args,dir))[0].status,"exists");
   } finally {await rm(dir,{recursive:true});}
+});
+
+test("legacy names deliver bytes by default and web links only on request",async()=>{
+  const {tools}=fixture();
+  const single=await tools.download_course_file({courseId:2,moduleId:5});
+  assert.equal(Buffer.from(single.base64,"base64").toString(),"%PDF-test");
+  assert.equal(single.url,undefined);
+  const batch=await tools.download_course_files({courseId:2});
+  assert.deepEqual(batch.files,[single]);
+  assert.equal(batch.nextOffset,null);
+  assert.deepEqual(batch.errors,[]);
+  assert.ok((await tools.download_course_files({courseId:2,delivery:"web"})).url);
+  await assert.rejects(tools.download_course_files({courseId:7}));
 });

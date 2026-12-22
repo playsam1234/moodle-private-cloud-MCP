@@ -15,7 +15,7 @@ REGION = 'asia-east1'
 LABEL = 'moodle-private-v1'
 BACK, FRONT = 'moodle-private-mcp', 'moodle-private-oauth'
 REPO = 'moodle-private'
-VERSION = '2.4.0'
+VERSION = '2.4.1'
 
 
 class Stop(Exception):

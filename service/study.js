@@ -1,3 +1,4 @@
+import {exportMaterial,exportBatch} from "./files.js";
 import { z } from "zod";
 export function personalGateway() {
   const host=process.env.ISSUER;
@@ -656,22 +657,23 @@ export function registerStudy(tool, call) {
     course,
     (c, a) => c.fileList(a),
   );
+  const delivery = z.enum(["direct","web"]).optional();
   add(
     "download_course_file",
-    "產生單一教材的本人下載頁，不得在聊天索取配對碼",
+    "預設一次回傳完整教材。將 JSON 私下傳入 windows/receive.py 儲存，勿顯示 Base64。只有指定 delivery=web 才產生網頁。",
     {
-      ...course,
+      ...course, delivery,
       moduleId: id,
       filename: z.string().max(255).optional(),
       filepath: z.string().max(1024).optional(),
     },
-    (c, a) => c.fileLink(a),
+    (c, a) => a.delivery === "web" ? c.fileLink(a) : exportMaterial(call,a),
   );
   add(
     "download_course_files",
-    "產生整門課的批次下載頁，可驗證並續傳已完成檔案",
-    course,
-    (c, a) => c.fileLink(a),
+    "預設直接回傳整門課教材，依 nextOffset 續取至 null，每份檔案完整傳送。將各批 JSON 私下傳入 windows/receive.py，勿顯示 Base64。只有指定 delivery=web 才產生網頁。",
+    { ...course, delivery, offset: page.offset },
+    (c, a) => a.delivery === "web" ? c.fileLink({courseId:a.courseId}) : exportBatch(call,a),
   );
   tool(
     "search_courses",

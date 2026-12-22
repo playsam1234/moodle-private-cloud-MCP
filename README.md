@@ -1,6 +1,6 @@
-# Moodle Private Cloud MCP v2.4.0
+# Moodle Private Cloud MCP v2.4.1
 
-v2.4.0 原始碼版新增教材讀取與完整檔案匯出。更新時請使用本版重新建置的部署包，舊版執行檔內含舊程式。詳見 [教材下載](FEATURES.md#教材下載)。
+v2.4.1 原始碼版新增教材讀取與完整檔案匯出。更新時請使用本版重新建置的部署包，舊版執行檔內含舊程式。詳見 [教材下載](FEATURES.md#教材下載)。
 
 在自己的 Google Cloud 專案部署台科大 Moodle MCP。每個專案只接受一個指定的 Moodle 帳號，可分別連接 ChatGPT 和 Claude。47 個工具涵蓋課程、作業、成績、公告、教材和學習規劃。[完整功能對照](FEATURES.md)
 

@@ -13,7 +13,7 @@ using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Web.Script.Serialization;
 [assembly:AssemblyTitle("Moodle Private Cloud MCP")]
-[assembly:AssemblyVersion("2.4.0.0")]
+[assembly:AssemblyVersion("2.4.1.0")]
 
 sealed partial class PairWindow : Form {
     const string School="https://moodle2.ntust.edu.tw";
@@ -225,7 +225,7 @@ sealed partial class PairWindow : Form {
         ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
         Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
         if(args.Length==1&&args[0]=="--self-test"){
-            if(Resource("cloud")==null||!ResourceText("cloud").Contains("VERSION = '2.4.0'")||!ProjectValid("moodle-demo-123")||ProjectValid("bad;id")||SdkHash.Length!=64)return 6;
+            if(Resource("cloud")==null||!ResourceText("cloud").Contains("VERSION = '2.4.1'")||!ProjectValid("moodle-demo-123")||ProjectValid("bad;id")||SdkHash.Length!=64)return 6;
             using(var sha=SHA256.Create())using(var stream=Resource("login")){
                 if(BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","")!=Digest||!ResourceText("license").Contains("Copyright"))return 1;
             }

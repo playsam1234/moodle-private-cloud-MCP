@@ -76,7 +76,32 @@ export async function saveMaterials(call,args,root) {
 
 export async function exportMaterial(call,args) {
   const [file]=await materials(call,args);
+  return encodeMaterial(call,args.courseId,file);
+}
+
+async function encodeMaterial(call,courseId,file) {
   const data=await call.file(file);
-  return {courseId:args.courseId,filename:file.filename,size:data.length,
+  return {courseId,filename:file.filename,size:data.length,
     sha256:createHash("sha256").update(data).digest("hex"),base64:data.toString("base64")};
+}
+
+// Limit a response by whole files. Never split or silently omit a file.
+export async function exportBatch(call,{courseId,offset=0}) {
+  const all=await materials(call,{courseId});
+  const files=[], errors=[];
+  let bytes=0, i=offset;
+  for(;i<all.length && i-offset<20;i++){
+    const f=all[i];
+    const size=Number(f.filesize);
+    if (files.length && (!size || bytes+size>8*1024*1024)) break;
+    try {
+      const item=await encodeMaterial(call,courseId,f);
+      files.push(item);
+      bytes+=item.size;
+    } catch {
+      errors.push({filename:f.filename,reason:"Download failed or exceeds 32 MiB"});
+    }
+    if(!size || bytes>=8*1024*1024){i++;break;}
+  }
+  return {courseId,files,errors,total:all.length,nextOffset:i<all.length?i:null};
 }
