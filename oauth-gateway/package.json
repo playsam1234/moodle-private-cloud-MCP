@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test test.js submission.test.js learning.test.js direct.test.js"
+    "test": "node --test test.js submission.test.js learning.test.js save.test.js direct.test.js"
   },
   "keywords": [],
   "author": "",

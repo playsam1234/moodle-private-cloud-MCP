@@ -187,6 +187,7 @@ function context(call) {
     const { courseId, moduleId, filename, filepath } = args;
     const list = (await fileList(args)).filter(
       (f) =>
+        (!args.moduleIds || args.moduleIds.includes(f.moduleId)) &&
         (!moduleId || moduleId === f.moduleId) &&
         (!filename || filename === f.filename) &&
         (!filepath || filepath === f.filepath),
@@ -194,6 +195,12 @@ function context(call) {
     if (!list.length || (moduleId && list.length !== 1))
       return { matches: list, message: "請先核對模組、檔名和路徑。" };
     const p = new URLSearchParams({ course: courseId, action: "files" });
+    if (args.moduleIds) {
+      if (args.moduleIds.some(id => !list.some(f => f.moduleId === id)))
+        throw Error("Check module selection");
+      p.set("module", "selected"); // Older gateways must reject, not download the entire course.
+      p.set("modules", [...new Set(args.moduleIds)].join(","));
+    }
     if (moduleId) {
       const f = list[0];
       p.set("module", moduleId);
@@ -660,20 +667,26 @@ export function registerStudy(tool, call) {
   const delivery = z.enum(["direct","web"]).optional();
   add(
     "download_course_file",
-    "預設一次回傳完整教材。將 JSON 私下傳入 windows/receive.py 儲存，勿顯示 Base64。只有指定 delivery=web 才產生網頁。",
+    "雲端預設回傳下載頁。請本人在電腦選擇目的資料夾。delivery=direct 僅限可接收完整 Base64 的客戶端，勿顯示內容。",
     {
       ...course, delivery,
       moduleId: id,
       filename: z.string().max(255).optional(),
       filepath: z.string().max(1024).optional(),
     },
-    (c, a) => a.delivery === "web" ? c.fileLink(a) : exportMaterial(call,a),
+    (c, a) => (a.delivery === "web" || (!a.delivery && process.env.ISSUER)) ? c.fileLink(a) : exportMaterial(call,a),
   );
   add(
     "download_course_files",
-    "預設直接回傳整門課教材，依 nextOffset 續取至 null，每份檔案完整傳送。將各批 JSON 私下傳入 windows/receive.py，勿顯示 Base64。只有指定 delivery=web 才產生網頁。",
-    { ...course, delivery, offset: page.offset },
-    (c, a) => a.delivery === "web" ? c.fileLink({courseId:a.courseId}) : exportBatch(call,a),
+    "雲端預設提供批次下載頁，moduleIds 可選 1–80 個模組的所有檔案，省略為整門課。請本人在 Chrome 或 Edge 選擇目的資料夾。direct 整課模式依 nextOffset 續取，勿顯示 Base64。",
+    { ...course, delivery, offset: page.offset, moduleIds: z.array(id).min(1).max(80).optional() },
+    (c, a) => {
+      if (a.moduleIds && (a.delivery === "direct" || a.offset))
+        throw Error("Selected modules require web delivery without an offset");
+      if (a.delivery === "web" || a.moduleIds || (!a.delivery && !a.offset && process.env.ISSUER))
+        return c.fileLink({courseId:a.courseId, moduleIds:a.moduleIds});
+      return exportBatch(call,a);
+    },
   );
   tool(
     "search_courses",

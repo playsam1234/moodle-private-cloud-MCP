@@ -42,17 +42,29 @@ async function download(i, folder) {
       }
     }
     out.textContent = "下載中…";
-    const response = await fetch("/learning/file", {
-      method: "POST",
-      body: new URLSearchParams({
-        ticket: list.dataset.ticket,
-        index: String(i),
-      }),
-      redirect: "error",
-    });
-    if (!response.ok) throw Error();
-    const bytes = await response.arrayBuffer();
-    if (f.size != null && bytes.byteLength !== Number(f.size)) throw Error();
+    let bytes;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const response = await fetch("/learning/file", {
+          method: "POST",
+          body: new URLSearchParams({
+            ticket: list.dataset.ticket,
+            index: String(i),
+          }),
+          redirect: "error",
+        });
+        if (!response.ok) throw Error();
+        bytes = await response.arrayBuffer();
+        if (f.size != null && bytes.byteLength !== Number(f.size)) throw Error();
+        if (/\.pdf$/i.test(name) && new TextDecoder().decode(bytes.slice(0,5)) !== "%PDF-")
+          throw Error("Invalid PDF");
+        break;
+      } catch (error) {
+        if (attempt === 3) throw error;
+        out.textContent = "重新下載 " + attempt + "/2";
+        await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
+      }
+    }
     const digest = await hash(bytes);
     if (folder) {
       const handle = await folder.getFileHandle(target, { create: true });
@@ -98,7 +110,7 @@ async function run(index) {
         "此瀏覽器不支援資料夾存取，請逐一下載或改用桌面 Chrome、Edge。";
       return;
     }
-    const folder = await window.showDirectoryPicker({ mode: "readwrite" });
+    const folder = await window.showDirectoryPicker({ id: "moodle-course", mode: "readwrite" });
     let ok = 0;
     for (let i = 0; i < files.length; i++) {
       statusLine.textContent =
