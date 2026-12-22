@@ -59,4 +59,6 @@
 - 雲端的 read_course_file 讀取 PDF 文字（每次最多五頁）或 TXT、CSV、MD。掃描圖檔沒有 OCR。本機讀 PDF 需要 pdftotext。
 - export_course_file 每次回傳一份完整教材，需提供 courseId 和 moduleId。模組有多份教材時加 filename 和 filepath。伺服器原檔上限 32 MiB，客戶端仍可能有更小的回應限制。
 - 支援本機執行的客戶端可將 result.content[0].text 的 JSON 直接經標準輸入傳給 python windows/receive.py。請勿在聊天中顯示或記錄 Base64。接收程式驗證大小與 SHA-256 後存至目前目錄的 MoodleDownloads/課程編號，不覆寫同名檔案。純網頁用戶端無法自行寫入電腦。
-- 本機 stdio 模式另提供 save_course_files。僅在確定要下載整門課時省略 moduleId。download_course_file 與 download_course_files 預設直接回傳教材。指定 delivery=web 可使用原有下載頁。批次下載以整份檔案為單位，依 nextOffset 設定下次 offset，直到 null。請檢查 errors 和本機接收程式的輸出。
+- 本機 stdio 模式另提供 save_course_files。僅在確定要下載整門課時省略 moduleId。雲端 download_course_file 與 download_course_files 預設回傳網頁。批次可傳 moduleIds（1–80 個模組，包含模組內全部附件）。請在電腦 Chrome 或 Edge 驗證後按「選擇儲存位置並下載」，選取目標資料夾。大檔經 HTTPS 下載，不經 MCP 傳輸 Base64。失敗最多重試兩次。瀏覽器可能記住上次位置，每次仍需確認。
+- 支援原始 JSON 的本機客戶端可指定 delivery=direct，整課批次請依 nextOffset 續取至 null。將回應透過標準輸入交給 `python windows/receive.py --dest "D:\課本\資料結構"` 直接存入該資料夾。省略 --dest 保留舊目錄結構。目的地只由本機指定。
+- 更新時請同步重新部署 service 和 oauth-gateway 並重新整理 MCP 工具清單。

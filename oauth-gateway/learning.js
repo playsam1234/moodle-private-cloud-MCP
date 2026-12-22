@@ -28,6 +28,13 @@ function target(q) {
     return { action, course, instance };
   }
   check(action === "files");
+  if (q.modules !== undefined) {
+    const modules = q.modules;
+    check(q.module === "selected" && typeof modules === "string" &&
+      /^[1-9]\d{0,15}(,[1-9]\d{0,15}){0,79}$/.test(modules) &&
+      modules.split(",").every(v => id(Number(v))));
+    return { action, course, module: "selected", modules };
+  }
   if (q.module === undefined) return { action, course };
   const module = Number(q.module);
   check(
@@ -182,20 +189,23 @@ function mount(app, issuer, db, request = fetch) {
       const sections = await call("core_course_get_contents", {
         courseid: r.course,
       });
+      const selected = r.modules && new Set(r.modules.split(",").map(Number));
       const files = [];
       for (const s of sections)
         for (const m of s.modules || []) {
           if (
+            s.uservisible === false ||
+            (selected && !selected.has(m.id)) ||
             m.uservisible === false ||
             !id(m.id) ||
-            (r.module && r.module !== m.id)
+            (!selected && r.module && r.module !== m.id)
           )
             continue;
           for (const f of m.contents || []) {
             if (
               f.type !== "file" ||
               !f.fileurl ||
-              (r.module &&
+              (!selected && r.module &&
                 (r.name !== f.filename || r.path !== (f.filepath || "/")))
             )
               continue;
@@ -215,7 +225,8 @@ function mount(app, issuer, db, request = fetch) {
             });
           }
         }
-      check(files.length && (!r.module || files.length === 1));
+      check(files.length && (selected || !r.module || files.length === 1));
+      check(!selected || new Set(files.map(f => f.module)).size === selected.size);
       r.files = files;
       await db.put("learn:" + ticket, r);
       const items = files
@@ -228,7 +239,7 @@ function mount(app, issuer, db, request = fetch) {
       res.send(
         page(
           head +
-            `<p>共 ${files.length} 份教材。下載授權限 30 分鐘。批次下載請在桌面 Chrome 或 Edge 選擇專用資料夾。已核對的檔案會略過，衝突檔案不會覆寫。</p><button id="batch">選擇資料夾並批次下載</button><p id="status"></p><ol id="files" data-ticket="${ticket}" data-course="${r.course}" data-files="${esc(meta)}">${items}</ol><script src="/learning/save.js" defer></script>`,
+            `<p>共 ${files.length} 份教材。下載授權限 30 分鐘。批次下載請在桌面 Chrome 或 Edge 選擇專用資料夾。已核對的檔案會略過，衝突檔案不會覆寫。</p><button id="batch">選擇儲存位置並下載</button><p id="status"></p><ol id="files" data-ticket="${ticket}" data-course="${r.course}" data-files="${esc(meta)}">${items}</ol><script src="/learning/save.js" defer></script>`,
         ),
       );
     } catch {

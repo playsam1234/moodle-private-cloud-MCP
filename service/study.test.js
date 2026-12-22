@@ -198,12 +198,16 @@ test("authenticated file transfer, local save and origin checks",async()=>{
   } finally {await rm(dir,{recursive:true});}
 });
 
-test("legacy names deliver bytes by default and web links only on request",async()=>{
+test("cloud defaults to folder picker and preserves explicit direct mode",async()=>{
   const {tools}=fixture();
-  const single=await tools.download_course_file({courseId:2,moduleId:5});
+  assert.ok((await tools.download_course_file({courseId:2,moduleId:5})).url);
+  const picked=await tools.download_course_files({courseId:2,moduleIds:[5]});
+  assert.equal(new URL(picked.url).searchParams.get("modules"),"5");
+  await assert.rejects(tools.download_course_files({courseId:2,moduleIds:[5,999]}));
+  const single=await tools.download_course_file({courseId:2,moduleId:5,delivery:"direct"});
   assert.equal(Buffer.from(single.base64,"base64").toString(),"%PDF-test");
   assert.equal(single.url,undefined);
-  const batch=await tools.download_course_files({courseId:2});
+  const batch=await tools.download_course_files({courseId:2,delivery:"direct"});
   assert.deepEqual(batch.files,[single]);
   assert.equal(batch.nextOffset,null);
   assert.deepEqual(batch.errors,[]);
