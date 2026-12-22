@@ -164,3 +164,35 @@ test("deadlines respect extensions, errors, submitted work, pages and plans", as
   assert(plan.plan.risks.length);
   assert.equal(plan.plan.criticalPath.length, plan.plan.steps.length);
 });
+import {exportMaterial,fetchFile,readMaterial,saveMaterials} from "./files.js";
+import {mkdtemp,readFile,rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+test("authenticated file transfer, local save and origin checks",async()=>{
+  const args={courseId:2,moduleId:5};
+  const site="https://moodle2.ntust.edu.tw";
+  const f={type:"file",filename:"test.txt",fileurl:site+"/webservice/pluginfile.php/5/test.txt"};
+  const call=async n=>({core_webservice_get_site_info:{userid:1},core_enrol_get_users_courses:[{id:2}],
+    core_course_get_contents:[{modules:[{id:5,contents:[f]}]}]})[n];
+  const data="a".repeat(50000);
+  let downloads=0;
+  call.file=x=>fetchFile(site,"dummy",async(u,o)=>{
+    assert.equal(o.redirect,"error");
+    assert.equal(u.searchParams.get("token"),"dummy");
+    downloads++;
+    return new Response(data);
+  },x);
+  const full=await exportMaterial(call,args);
+  assert.equal(downloads,1);
+  assert.equal(Buffer.from(full.base64,"base64").toString(),data);
+  assert.equal(full.size,50000);
+  assert.equal((await readMaterial(call,args)).text.length,20000);
+  await assert.rejects(readMaterial(call,{...args,courseId:8}));
+  await assert.rejects(call.file({...f,fileurl:"https://example.org/webservice/pluginfile.php/x"}));
+  const dir=await mkdtemp(join(tmpdir(),"moodle-test-"));
+  try {
+    assert.equal((await saveMaterials(call,args,dir))[0].status,"saved");
+    assert.equal(await readFile(join(dir,"2","test.txt"),"utf8"),data);
+    assert.equal((await saveMaterials(call,args,dir))[0].status,"exists");
+  } finally {await rm(dir,{recursive:true});}
+});

@@ -1,6 +1,8 @@
-# Moodle Private Cloud MCP v2.3.0
+# Moodle Private Cloud MCP v2.4.0
 
-在自己的 Google Cloud 專案部署台科大 Moodle MCP。每個專案只接受一個指定的 Moodle 帳號，可分別連接 ChatGPT 和 Claude。45 個工具涵蓋課程、作業、成績、公告、教材和學習規劃。[完整功能對照](FEATURES.md)
+v2.4.0 原始碼版新增教材讀取與完整檔案匯出。更新時請使用本版重新建置的部署包，舊版執行檔內含舊程式。詳見 [教材下載](FEATURES.md#教材下載)。
+
+在自己的 Google Cloud 專案部署台科大 Moodle MCP。每個專案只接受一個指定的 Moodle 帳號，可分別連接 ChatGPT 和 Claude。47 個工具涵蓋課程、作業、成績、公告、教材和學習規劃。[完整功能對照](FEATURES.md)
 
 **[下載 Windows x64 配對工具](https://github.com/playsam1234/moodle-private-cloud-MCP/releases/latest/download/MoodleCloudMCP.exe)** · [部署檔](https://github.com/playsam1234/moodle-private-cloud-MCP/releases/latest/download/MoodleDeploy.sh) · [SHA-256](https://github.com/playsam1234/moodle-private-cloud-MCP/releases/latest/download/SHA256SUMS.txt)
 
@@ -13,7 +15,7 @@
 
 ## Windows 一鍵部署
 
-在 Windows x64 上使用 .NET Framework 4.8。下載 [v2.3.0 發行檔](https://github.com/playsam1234/moodle-private-cloud-MCP/releases/tag/v2.3.0)，核對 SHA256SUMS.txt 後開啟 MoodleCloudMCP.exe。不必自行安裝 Docker、Node.js、Python 或 Google Cloud CLI。
+在 Windows x64 上使用 .NET Framework 4.8。下載 [v2.3.0 舊版發行檔](https://github.com/playsam1234/moodle-private-cloud-MCP/releases/tag/v2.3.0)，核對 SHA256SUMS.txt 後開啟 MoodleCloudMCP.exe。不必自行安裝 Docker、Node.js、Python 或 Google Cloud CLI。
 
 1. 登入台科大 Moodle 或使用本機既有登入，核對姓名和 Moodle 數字 ID（與學號不同）。按「雲端管理與自動部署」。
 2. 輸入 **Google Cloud 專案 ID**。使用既有專案時勿勾選「建立新專案」。若要建立，勾選後填入全球唯一的 ID，使用 6 到 30 個小寫英文字母、數字和中線，以字母開頭，不以中線結尾。
@@ -28,7 +30,7 @@
 | 按鈕 | 功能與影響 |
 | --- | --- |
 | 更新服務 | 將**目前 EXE 內附版本**部署至原網址。從舊版升級須先下載新版 EXE。沿用原配對桶與金鑰，缺少服務或擁有者不符會停止。 |
-| 健康檢查 | 唯讀檢查資源標記、擁有者、服務帳戶、OAuth、未授權回應 401/403、後端版本與 45 個工具。需要呼叫私有後端的權限。此操作不會實際交作業。 |
+| 健康檢查 | 唯讀檢查資源標記、擁有者、服務帳戶、OAuth、未授權回應 401/403、後端版本與 47 個工具。需要呼叫私有後端的權限。此操作不會實際交作業。 |
 | 解除部署 | 二次確認後，依序刪除台灣區 moodle-private-oauth 與 moodle-private-mcp 服務及其歷史版本。兩個平台都會停止連線。若只需移除單一平台，請改用主畫面的「解除配對」。 |
 
 **解除部署仍保留 Google 專案、配對資料、Secret Manager 金鑰、映像、服務帳戶和儲存桶，可能持續計費。** 若要永久撤銷配對，請在移除服務前使用解除碼。重新部署後，未撤銷的配對可能恢復。請到 Cloud Console 核對用量，確認沒有其他用途後再自行清理。程式不會刪除整個專案。
@@ -99,4 +101,4 @@ Moodle 數字 ID 也可從登入後的本人 Moodle 個人資料頁確認，查�
 - [授權與資料邊界](oauth-gateway/README.md)。登入助手會在 Windows 的 %APPDATA%\moodle-mcp\credentials.json 儲存 Moodle Token，可能取代舊登入。配對工具另外在 %LOCALAPPDATA%\MoodlePrivateCloudMCP\origin.txt 保存服務網址。
 - 建置套件使用 Python 3.10 以上執行 `python deploy/package.py`。Windows 使用 .NET Framework 4.8 及 PowerShell 執行 `.\windows\build.ps1 -HelperDir <登入工具資料夾>`。該資料夾需包含 [moodle-mcp 0.3.1](https://github.com/G36maid/moodle-mcp/releases) 的 x86_64-pc-windows-msvc 執行檔及原 LICENSE。建置會比對執行檔雜湊，EXE 的「工具與授權」可查閱原授權。
 - Node.js 24 下分別在 service 和 oauth-gateway 執行 `npm ci --ignore-scripts`、`npm test`。執行 `bash deploy/smoke.sh` 可在 Linux 模擬安裝和更新。Windows 以 `MoodleCloudMCP.exe --self-test` 測試內嵌資源及網址格式。
-- 先執行 `python deploy/package.py`，再執行 `python -B windows/test_cloud.py` 模擬建立、更新、健康檢查和解除部署。已使用現有 v2.2.0 服務進行唯讀健康檢查，尚未在新的計費專案實測完整 v2.3.0 生命週期。每次部署最後會檢查 OAuth、私有後端與 45 個工具，登入後再核對個人課程。
+- 先執行 `python deploy/package.py`，再執行 `python -B windows/test_cloud.py` 模擬建立、更新、健康檢查和解除部署。已使用現有 v2.2.0 服務進行唯讀健康檢查，尚未在新的計費專案實測完整 v2.3.0 生命週期。每次部署最後會檢查 OAuth、私有後端與 47 個工具，登入後再核對個人課程。

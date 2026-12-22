@@ -50,7 +50,7 @@ test("HTTP discovery and read-only course lookup", async (t) => {
   });
   assert.equal(init.serverInfo.name, "moodle-cloud");
   const { tools } = await rpc("tools/list", {});
-  assert.equal(tools.length, 45);
+  assert.equal(tools.length, 47);
   assert.deepEqual(tools.filter(t => !t.annotations.readOnlyHint).map(t => t.name),
     ["upload_assignment_files", "submit_assignment"]);
   assert.deepEqual(tools.find(t => t.name === "upload_assignment_files")._meta["openai/fileParams"], ["files"]);

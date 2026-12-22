@@ -5,7 +5,7 @@ root = Path(__file__).resolve().parents[1]
 out = root / 'dist'
 out.mkdir(exist_ok=True)
 files=['deploy.sh']
-for folder, scripts in [('service','server.js study.js'),('oauth-gateway','index.js accounts.js storage.js learning.js save.js submission.js direct.js')]:
+for folder, scripts in [('service','server.js study.js files.js'),('oauth-gateway','index.js accounts.js storage.js learning.js save.js submission.js direct.js')]:
     for name in ['Dockerfile','.dockerignore','package.json','package-lock.json',*scripts.split()]:
         files.append(folder+'/'+name)
 buf=io.BytesIO()

@@ -30,7 +30,7 @@ class DesktopTests(TestCase):
         self.assertEqual(status,200)
         if json.loads(payload)['method']=='initialize':
             return {'result':{'serverInfo':{'version':cloud.VERSION}}}
-        return {'result':{'tools':[{'name':n} for n in ['submit_assignment','upload_assignment_files',*range(43)]]}}
+        return {'result':{'tools':[{'name':n} for n in ['submit_assignment','upload_assignment_files','read_course_file','export_course_file',*range(43)]]}}
 
     def cli(self,*args,**kwargs):
         self.commands.append(args)
@@ -52,7 +52,8 @@ class DesktopTests(TestCase):
             with tarfile.open(args[2]) as tar:
                 names=tar.getnames()
                 self.assertIn('oauth-gateway/direct.js',names)
-                self.assertEqual(len(names),18)
+                self.assertIn('service/files.js',names)
+                self.assertEqual(len(names),19)
                 self.assertFalse(any('credentials' in n for n in names))
         if cmd=='builds submit':
             cfg=json.loads(Path(next(s.split('=',1)[1] for s in args if s.startswith('--config='))).read_text())

@@ -106,7 +106,7 @@ echo "[5/6] 部署個人 OAuth 入口"
 gc run deploy "$gateway" "${args[@]}" --service-account="$front" --image="$images/oauth-gateway:$tag" --allow-unauthenticated \
  --set-env-vars="ISSUER=$issuer,UPSTREAM=https://$host,BUCKET=$bucket,MOODLE_OWNER_ID=$owner" \
  --set-secrets="VAULT_KEY=moodle-private-vault:latest,SIGNING_KEY=moodle-private-signing:latest"
-echo "[6/6] 檢查公開網址、身分驗證與 45 個工具"
+echo "[6/6] 檢查公開網址、身分驗證與 47 個工具"
 verify(){
  local status
  curl -fsS --max-time 15 "$issuer/.well-known/oauth-authorization-server" | python3 -c 'import json,sys;sys.exit(json.load(sys.stdin)["issuer"]!=sys.argv[1])' "$issuer" || return 1
@@ -119,6 +119,6 @@ retry verify || die "請檢查 OAuth 公開存取政策及私有後端 IAM"
 gc auth print-identity-token | python3 -c 'import sys;print("Authorization: Bearer "+sys.stdin.read().strip())' >"$tmp/header"
 curl -fsS --max-time 25 -H "@$tmp/header" -H 'Accept: application/json, text/event-stream' -H 'Content-Type: application/json' \
  -H 'x-moodle-subject: 1' -H 'x-moodle-credential: 00000000000000000000000000000000' \
- --data '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' "https://$host/mcp" | python3 -c 'import json,sys;tools=json.load(sys.stdin)["result"]["tools"];sys.exit(len({t["name"] for t in tools})!=45)'
+ --data '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' "https://$host/mcp" | python3 -c 'import json,sys;tools=json.load(sys.stdin)["result"]["tools"];sys.exit(len({t["name"] for t in tools})!=47)'
 echo "部署完成。請將以下網址貼入 MoodleCloudMCP.exe，再分別連接 ChatGPT 和 Claude。"
 echo "$issuer/mcp"

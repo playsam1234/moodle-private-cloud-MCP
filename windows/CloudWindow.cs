@@ -47,7 +47,7 @@ sealed partial class PairWindow {
     void ManageCloud(){
         if(busy)return;
         if(owner==null){MessageBox.Show(this,"請先登入 Moodle，核對數字 ID。","雲端管理");return;}
-        using(var f=new Form{Text="雲端管理  |  v2.3.0",Font=Font,StartPosition=FormStartPosition.CenterParent,
+        using(var f=new Form{Text="雲端管理  |  v2.4.0",Font=Font,StartPosition=FormStartPosition.CenterParent,
             ClientSize=new Size(640,545),AutoScroll=true,BackColor=BackColor,ForeColor=Ink,MaximizeBox=false}){
             var project=new TextBox{Left=22,Top=60,Width=344,MaxLength=30,AccessibleName="Google Cloud 專案 ID"};
             try{if(File.Exists(ProjectFile))project.Text=File.ReadAllText(ProjectFile);}catch{}

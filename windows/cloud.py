@@ -15,7 +15,7 @@ REGION = 'asia-east1'
 LABEL = 'moodle-private-v1'
 BACK, FRONT = 'moodle-private-mcp', 'moodle-private-oauth'
 REPO = 'moodle-private'
-VERSION = '2.3.0'
+VERSION = '2.4.0'
 
 
 class Stop(Exception):
@@ -217,9 +217,9 @@ class Cloud:
             return http(endpoint,200,payload,jwt)['result']
         version = rpc('initialize',{'protocolVersion':'2025-03-26','clientInfo':{'name':'check','version':'1'},'capabilities':{}})['serverInfo']['version']
         tools = {v['name'] for v in rpc('tools/list',{})['tools']}
-        need(len(tools)==45 and {'submit_assignment','upload_assignment_files'} <= tools, '工具清單不符')
+        need(len(tools)==47 and {'read_course_file','export_course_file','submit_assignment','upload_assignment_files'} <= tools, '工具清單不符')
         need(re.fullmatch(r'\d+\.\d+\.\d+',version), '版本格式錯誤')
-        progress('OAuth、401/403 防護及 45 個工具正常，後端版本 '+version)
+        progress('OAuth、401/403 防護及 47 個工具正常，後端版本 '+version)
         return version
 
     def run(self, mode):

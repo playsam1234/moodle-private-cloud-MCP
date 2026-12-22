@@ -48,7 +48,7 @@ cat >"$tmp/curl" <<'CURL'
 case "${!#}" in
  */.well-known/*) echo '{"issuer":"https://moodle-private-oauth-123456789012.asia-east1.run.app"}';;
  *oauth*/mcp) echo 401;;
- */mcp) if [[ "$*" == *tools/list* ]]; then python3 -c 'import json;print(json.dumps({"result":{"tools":[{"name":str(i)}for i in range(45)]}}))';else echo 403;fi;;
+ */mcp) if [[ "$*" == *tools/list* ]]; then python3 -c 'import json;print(json.dumps({"result":{"tools":[{"name":str(i)}for i in range(47)]}}))';else echo 403;fi;;
  *) exit 1;;
 esac
 CURL

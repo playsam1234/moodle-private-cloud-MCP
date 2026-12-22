@@ -2,7 +2,7 @@
 
 對照 [loyaniu/moodle-mcp 的工具定義](https://github.com/loyaniu/moodle-mcp/blob/1b5c3b21beccf5383ec8c9d806584f2f6c9b37a5/src/moodle_mcp/server.py)。該提交沒有明確的授權檔。本專案以 JavaScript 獨立實作，沒有引入對方的 Python 程式或依賴。
 
-原有 16 個工具全部保留。對方的 31 個工具中，4 個沿用原功能，3 個擴充跨課查詢，24 個補上新能力。新版本共 45 個工具。工具參數沿用 Cloud MCP 的 courseId、assignmentId、moduleId 等命名，並非相容所有舊呼叫格式。
+原有 16 個工具全部保留。對方的 31 個工具中，4 個沿用原功能，3 個擴充跨課查詢，24 個補上新能力。新版本共 47 個工具。工具參數沿用 Cloud MCP 的 courseId、assignmentId、moduleId 等命名，並非相容所有舊呼叫格式。
 
 | 參考工具 | 本專案工具 | 狀態 | 使用範圍 |
 | --- | --- | --- | --- |
@@ -53,3 +53,10 @@
 
 - `upload_assignment_files` 將個人或團體作業多個附件上傳至 Moodle 暫存區。
 - `submit_assignment` 核對原有狀態、正式繳交或重交並回報結果。兩項工具皆須授予 `moodle.submit`。
+
+## 教材下載
+
+- 雲端的 read_course_file 讀取 PDF 文字（每次最多五頁）或 TXT、CSV、MD。掃描圖檔沒有 OCR。本機讀 PDF 需要 pdftotext。
+- export_course_file 每次回傳一份完整教材，需提供 courseId 和 moduleId。模組有多份教材時加 filename 和 filepath。伺服器原檔上限 32 MiB，客戶端仍可能有更小的回應限制。
+- 支援本機執行的客戶端可將 result.content[0].text 的 JSON 直接經標準輸入傳給 python windows/receive.py。請勿在聊天中顯示或記錄 Base64。接收程式驗證大小與 SHA-256 後存至目前目錄的 MoodleDownloads/課程編號，不覆寫同名檔案。純網頁用戶端無法自行寫入電腦。
+- 本機 stdio 模式另提供 save_course_files。僅在確定要下載整門課時省略 moduleId。原有網頁下載工具仍可使用。
