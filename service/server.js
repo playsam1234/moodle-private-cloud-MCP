@@ -7,6 +7,18 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { personalGateway, registerStudy } from "./study.js";
 
+const retryReads = new Set([
+  "core_webservice_get_site_info", "core_enrol_get_users_courses",
+  "core_course_search_courses",
+]);
+const transient = new Set(["UND_ERR_CONNECT_TIMEOUT", "ETIMEDOUT", "EAI_AGAIN", "ECONNRESET"]);
+class MoodleFailure extends Error {
+  constructor(code) {
+    super(code);
+    this.code = code;
+  }
+}
+
 export function moodle(site, token, request = fetch) {
   const url = new URL(site);
   if (
@@ -27,17 +39,32 @@ export function moodle(site, token, request = fetch) {
       wstoken: token,
       ...params,
     });
-    const response = await request(url, {
-      method: "POST",
-      body,
-      redirect: "error",
-      signal: AbortSignal.timeout(45000),
-    });
-    if (!response.ok) throw Error("Service unavailable");
-    const data = await response.json();
-    if (data?.exception || data?.errorcode)
-      throw Error("Moodle rejected request");
-    return JSON.parse(JSON.stringify(data).replaceAll(token, "[redacted]"));
+    const signal = AbortSignal.timeout(45000);
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const response = await request(url, {method: "POST", body, redirect: "error", signal});
+        if (!response.ok) {
+          await response.body?.cancel().catch(() => {});
+          throw new MoodleFailure("HTTP_" + response.status);
+        }
+        const data = await response.json();
+        if (data?.exception || data?.errorcode)
+          throw new MoodleFailure(["invalidtoken", "accessexception"].includes(data.errorcode)
+            ? data.errorcode : "MOODLE_REJECTED");
+        return JSON.parse(JSON.stringify(data).replaceAll(token, "[redacted]"));
+      } catch (err) {
+        const raw = err?.cause?.code ?? err?.code;
+        const code = err instanceof MoodleFailure ? err.code :
+          signal.aborted ? "REQUEST_TIMEOUT" :
+          transient.has(raw) || raw === "ENOTFOUND" ? raw :
+          err instanceof SyntaxError ? "INVALID_RESPONSE" : "REQUEST_FAILED";
+        const retry = attempt === 1 && retryReads.has(name) && transient.has(code) && !signal.aborted;
+        console.warn(JSON.stringify({event: "moodle_request", operation: retryReads.has(name) ? name : "other", code, attempt, retry}));
+        if (!retry) throw new MoodleFailure(code);
+        await new Promise(resolve => setTimeout(resolve, 300 + Math.random() * 200));
+        signal.throwIfAborted();
+      }
+    }
   };
   authorized.file=f=>fetchFile(site,token,request,f);
   return authorized;
@@ -59,7 +86,9 @@ export function createServer(call, localDir) {
         try {
           const data = await read(args);
           return { content: [{ type: "text", text: JSON.stringify(data) }] };
-        } catch {
+        } catch (err) {
+          if (err instanceof MoodleFailure)
+            return {isError: true, content: [{type: "text", text: "Moodle 查詢失敗（" + err.code + "）"}]};
           return {
             isError: true,
             content: [

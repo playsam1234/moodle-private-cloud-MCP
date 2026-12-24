@@ -3,6 +3,35 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { app, moodle } from "./server.js";
 
+test("retry transient course reads once without disclosing request data", async t => {
+  const log = t.mock.method(console, "warn", () => {});
+  let calls = 0;
+  const api = moodle("https://example.org", "secret-token", async () => {
+    if (++calls === 2) return Response.json({userid: 3});
+    throw new Error("secret-token", {cause: {code: "UND_ERR_CONNECT_TIMEOUT"}});
+  });
+  assert.deepEqual(await api("core_webservice_get_site_info"), {userid: 3});
+  await assert.rejects(api("core_enrol_get_users_courses"), /UND_ERR_CONNECT_TIMEOUT/);
+  assert.equal(calls, 4);
+  await assert.rejects(api("mod_assign_submit_for_grading"), /UND_ERR_CONNECT_TIMEOUT/);
+  assert.equal(calls, 5);
+  assert.doesNotMatch(JSON.stringify(log.mock.calls.map(c => c.arguments)), /secret-token/);
+});
+
+test("never retry denied requests or echo Moodle error details", async t => {
+  const log = t.mock.method(console, "warn", () => {});
+  for (const [response, code] of [
+    [new Response("private", {status: 403}), "HTTP_403"],
+    [Response.json({errorcode: "invalidtoken", message: "private"}), "invalidtoken"],
+    [Response.json({errorcode: "private"}), "MOODLE_REJECTED"],
+  ]) {
+    const request = t.mock.fn(async () => response);
+    await assert.rejects(moodle("https://example.org", "private", request)("core_course_search_courses"), {message: code});
+    assert.equal(request.mock.callCount(), 1);
+  }
+  assert.doesNotMatch(JSON.stringify(log.mock.calls.map(c => c.arguments)), /private/);
+});
+
 test("HTTP discovery and read-only course lookup", async (t) => {
   const calls = [];
   const mock = moodle(
